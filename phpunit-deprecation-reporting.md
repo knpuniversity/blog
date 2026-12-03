@@ -2,7 +2,7 @@
 published: xxxx-xx-xx
 category: tech
 preview: |-
-  Stuck on PHPUnit 9.6 because of the Symfony PHPUnit Bridge's awesome deprecation report? PHPUnit 13
+  Stuck on PHPUnit 9.6 because of the Symfony PHPUnit Bridge's awesome deprecation report? PHPUnit 13.5
   has (almost) caught up. Here's how to rebuild `max[self]=0&max[direct]=0` with PHPUnit's own
   deprecation handling - and what's still missing.
 ---
@@ -11,7 +11,7 @@ preview: |-
 
 Between you and me, a lot of my projects stayed on PHPUnit 9.6 far longer than they should have.
 PHPUnit 10 came out in early 2023, and every so often I'd try the upgrade, look at the test
-output... and decide that's for future me to worry about.
+output... then revert and leave it for future me.
 
 The reason wasn't PHPUnit itself. It was the deprecation report from Symfony's
 [PHPUnit Bridge](https://symfony.com/doc/current/components/phpunit_bridge.html). With a single
@@ -25,7 +25,7 @@ deprecation handling was still young: Symfony's silenced deprecations were invis
 way to tell *my* deprecations from a vendor's, and failing on deprecations was all or nothing.
 
 The good news? PHPUnit has been busy. Release by release, those gaps have been filled in, and as
-of PHPUnit 13.3, we have *almost* feature parity. I'll get to the "almost".
+of PHPUnit 13.5, we have *almost* feature parity. I'll get to the "almost".
 
 And the bridge isn't going anywhere, it just has a new job. Let's look at what my old setup did,
 rebuild it on PHPUnit 13, and finally leave 9.6 behind.
@@ -112,19 +112,21 @@ The highlights:
   work with Symfony.
 * **13.1**: Custom "issue trigger resolvers" - a hook for tools like the bridge to help classify
   tricky deprecations.
-* **13.3**: The big one: `failOnSelfDeprecation`, `failOnDirectDeprecation` and friends - fail on
+* **13.3**: `failOnSelfDeprecation`, `failOnDirectDeprecation` and friends - fail on
   *my* deprecations while still showing the rest.
+* **13.5**: `triggeringTestsLimit` - a deduplicated report, with counts.
 
-That 13.3 release is the one that made me finally take the plunge. Interestingly, its
-[pull request](https://github.com/sebastianbergmann/phpunit/pull/6827) calls out projects "that
-follow the workflow of Symfony's PHPUnit Bridge" as the motivation. Thanks, Sebastian!
+Interestingly, the 13.3 [pull request](https://github.com/sebastianbergmann/phpunit/pull/6827)
+calls out projects "that follow the workflow of Symfony's PHPUnit Bridge" as the motivation. And the
+13.5 [one](https://github.com/sebastianbergmann/phpunit/pull/7086) calls itself "the last piece that
+keeps some projects on PHPUnit 9". That's me! Thanks, Sebastian and Nicolas!
 
 ## Upgrading (and a Sneaky Trap)
 
 First, the easy part. PHPUnit 13 requires PHP 8.4, so make sure you're there, then:
 
 ```terminal
-composer require --dev phpunit/phpunit:^13.4 symfony/phpunit-bridge:^8.2 -W
+composer require --dev phpunit/phpunit:^13.5 symfony/phpunit-bridge:^8.2 -W
 ```
 
 ***TIP
@@ -136,14 +138,14 @@ that, so I'll stay focused on deprecations.
 Now, run the tests with the *old* `phpunit.xml.dist`:
 
 ```
-PHPUnit 13.4.5 by Sebastian Bergmann and contributors.
+PHPUnit 13.5.0 by Sebastian Bergmann and contributors.
 
-Runtime:       PHP 8.4.27
+Runtime:       PHP 8.4.28
 Configuration: phpunit.xml.dist
 
 D.............                                                    14 / 14 (100%)
 
-Time: 00:00.197, Memory: 44.50 MB
+Time: 00:00.299, Memory: 46.50 MB
 
 OK, but there were issues!
 Tests: 14, Assertions: 22, Deprecations: 1, PHPUnit Deprecations: 1.
@@ -188,7 +190,7 @@ Now *that's* more like it! The build fails, and those six deprecations are the e
 reported as self and direct. Out of the box, the recipe gives us `max[self]=0&max[direct]=0`.
 
 What's missing are the indirect deprecations: the bridge counted 11 indirect and 1 "other", and
-here... nothing. Not even a count. That takes one small tweak.
+here... nothing. Not even a count. I'm OK with that - more on why in a minute.
 
 ## The New Config
 
@@ -246,6 +248,13 @@ which *silences* them with `@`. That way they don't show up as noise in producti
 PHPUnit skips silenced deprecations. Remove this option and every Symfony deprecation vanishes...
 along with your failing build. That's the trap we just fell into.
 
+### `ignoreIndirectDeprecations`
+
+This hides indirect deprecations completely. My old config showed them as a count, but PHPUnit has
+no count-only mode: it's every detail or nothing. And there's nothing I can do about them in my app
+anyway - I just need to wait for those packages to update. The count was nice, but not a deal
+breaker, so I'm happy to hide them.
+
 ### `<deprecationTrigger>`
 
 When Symfony deprecates a method, the deprecation is actually *triggered* inside
@@ -289,67 +298,111 @@ it's correctly classified as self or direct. It's new in `symfony/phpunit-bridge
 The bridge supports older Symfony versions, so you can use bridge 8.2 on a Symfony 7.4 app too.
 ***
 
-### The Tweak: `failOnSelfDeprecation` & `failOnDirectDeprecation`
+### The Tweak
 
-I *do* care about indirect deprecations, just not enough to fail the build. They're a heads-up that
-a package needs an update before I can move to the next major version.
-
-The recipe's `ignoreIndirectDeprecations="true"` hides them completely, so I removed it. But then
-`failOnDeprecation="true"` would fail the build on them, so I swapped it for the 13.3
-trigger-specific options:
+The recipe gets the *behavior* right. What it doesn't do is keep the report short: by default,
+PHPUnit lists *every* test that triggered a deprecation - each data set on its own. PHPUnit 13.5
+fixes that with one line:
 
 ```diff
  <phpunit
--    failOnDeprecation="true"
-+    failOnSelfDeprecation="true"
-+    failOnDirectDeprecation="true"
+     failOnDeprecation="true"
++    triggeringTestsLimit="5"
      ...
  >
-     <source ignoreSuppressionOfDeprecations="true"
--            ignoreIndirectDeprecations="true"
-             ...
-     >
 ```
 
-Self and direct deprecations still fail the build, and indirect ones are reported without failing
-it.
+With a limit, PHPUnit groups data sets under their test method, adds counts and cuts the list off
+after that many entries. The bridge showed 5 tests at most, so I went with 5.
 
-***NOTE
-You might be tempted to keep `failOnDeprecation="true"` and add
-`failOnIndirectDeprecation="false"`. That doesn't work - PHPUnit ignores it and prints a warning
-telling you to use the `--do-not-fail-on-indirect-deprecation` CLI option instead.
+***TIP
+Want to *see* indirect deprecations without failing on them? Remove `ignoreIndirectDeprecations` and
+swap `failOnDeprecation` for `failOnSelfDeprecation` and `failOnDirectDeprecation`. Keeping
+`failOnDeprecation` and adding `failOnIndirectDeprecation="false"` doesn't work: PHPUnit ignores it
+with a warning.
 ***
 
 ## Side by Side
 
-So how does PHPUnit 13 compare to my old bridge setup? The good news first: the build fails on
-*exactly* the same deprecations as before. My own deprecations, my calls to deprecated code and the
-`DebugClassLoader` deprecations all fail the build, and the indirect ones are there without failing
-it. Behavior-wise, we have parity!
+So how does PHPUnit 13.5 compare to my old bridge setup? The build fails on *exactly* the same
+deprecations as before. My own deprecations, my calls to deprecated code and the `DebugClassLoader`
+deprecations all fail the build, and the indirect ones stay out of the way. Behavior-wise, we have
+parity!
 
-But the report is a different story: it's 116 lines for 14 tests, compared to the bridge's 37.
-The bridge summed up `Request::get()` in 3 lines. Here's PHPUnit's version:
+Here's the full PHPUnit 13.5 output:
 
 ```
-7) vendor/symfony/http-foundation/Request.php:775
+PHPUnit 13.5.0 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.4.28
+Configuration: phpunit.xml.dist
+
+DDDDDDDDDDD.DD                                                    14 / 14 (100%)
+
+Time: 00:00.231, Memory: 48.50 MB
+
+1 test triggered 1 PHP deprecation:
+
+1) src/Greeter.php:7
+App\Greeter::greet(): Implicitly marking parameter $punctuation as nullable is deprecated, the explicit nullable type must be used instead
+
+Triggered 1 time (direct) by 1 test:
+
+* App\Tests\Command\GreetCommandTest::testExecute
+
+--
+
+13 tests triggered 5 deprecations:
+
+1) vendor/symfony/http-foundation/Request.php:777
 Since symfony/http-foundation 7.4: Request::get() is deprecated, use properties ->attributes, query or request directly instead.
 
-Triggered by:
+Triggered 9 times (direct) by 9 tests:
 
-* App\Tests\Controller\GreetControllerTest::testGreet#Beau (2 times)
-  tests/Controller/GreetControllerTest.php:14
+* App\Tests\Controller\GreetControllerTest::testGreet (8 data sets)
+* App\Tests\Controller\GreetControllerTest::testLocale
 
-* App\Tests\Controller\GreetControllerTest::testGreet#Diane (2 times)
-  tests/Controller/GreetControllerTest.php:14
+2) src/Greeter.php:17
+Since app 1.1: Method "App\Greeter::hello()" is deprecated, use "greet()" instead.
 
-* App\Tests\Controller\GreetControllerTest::testGreet#Jerry (2 times)
-  tests/Controller/GreetControllerTest.php:14
+Triggered 2 times (self) by 2 tests:
 
-...
+* App\Tests\GreeterTest::testHello
+* App\Tests\GreeterTest::testHelloAgain
+
+3) vendor/symfony/error-handler/DebugClassLoader.php:363
+Method "Symfony\Component\Console\Command\Command::configure()" might add "void" as a native return type declaration in the future. Do the same in child class "App\Command\GreetCommand" now to avoid errors or add an explicit @return annotation to suppress this message.
+
+Triggered 1 time (direct) by 1 test:
+
+* App\Tests\Command\GreetCommandTest::testExecute
+
+4) vendor/symfony/console/Application.php:559
+Since symfony/console 7.4: The "Symfony\Component\Console\Application::add()" method is deprecated and will be removed in Symfony 8.0, use "Symfony\Component\Console\Application::addCommand()" instead.
+
+Triggered 1 time (direct) by 1 test:
+
+* App\Tests\Command\GreetCommandTest::testExecute
+
+5) vendor/symfony/error-handler/DebugClassLoader.php:363
+The "Symfony\Bundle\FrameworkBundle\Controller\RedirectController" class is considered final. It may change without further notice as of its next major version. You should not extend it from "App\Controller\HomepageRedirectController".
+
+Triggered 1 time (direct) by 1 test:
+
+* App\Tests\Command\GreetCommandTest::testRedirectControllerExists
+
+OK, but there were issues!
+Tests: 14, Assertions: 22, Deprecations: 6.
 ```
 
-That goes on for all 9 tests - every data set gets its own entry. Now imagine a deprecation that's
-hit by 300 tests. The *behavior* is there, but the *report* is a lot noisier. That's the "almost" - more on it in a bit.
+Same six deprecations, same counts: `Request::get()` is one entry, with a count per test method,
+just like the bridge's "8x in `testGreet`". And it scales: with 300 data sets, that line just
+becomes `(300 data sets)`.
+
+***TIP
+If an AI agent is the one fixing your deprecations, run with `--triggering-tests-limit 0`. You get
+every data set with its file and line - exactly what an agent wants.
+***
 
 ## Translating the Rest of the Bridge
 
@@ -368,9 +421,7 @@ them went:
   fail the build.
 * **`SYMFONY_DEPRECATIONS_HELPER=/regex/`** → `--stop-on-deprecation="RedirectController"`: stop at
   the first deprecation containing that text and print its stack trace.
-* **`weak` & `disabled`** → `--do-not-fail-on-self-deprecation --do-not-fail-on-direct-deprecation`.
-  The shorter `--do-not-fail-on-deprecation` does *not* override the trigger-specific options in our
-  config, so the build would still fail.
+* **`weak` & `disabled`** → `--do-not-fail-on-deprecation`.
 * **`ignoreFile`** → a deprecation filter (PHPUnit 13.3): a class that decides whether to ignore
   each deprecation.
 
@@ -403,31 +454,21 @@ bridge ever could: ignore deprecations from a specific package, for example.
 
 ## The "Almost"
 
-So, what's still missing? Nothing that changes *what* fails the build - the gaps are all about
-the report.
+So, what's still missing? Nothing that changes *what* fails the build, and with 13.5, not much in
+the report either:
 
-* **No deduplication.** Every data set and every test gets its own entry, with no "8x in
-  `testGreet`" summary and no limit. That's a deliberate choice: PHPUnit reports deprecations per
-  test, consistent with how it reports everything else, while the bridge counted them across the
-  whole test suite. Consistent... but on a big test suite, a single deprecation can scroll right
-  off your screen. Then again, if an AI agent is the one fixing your deprecations, every test ID
-  and line number is exactly what it wants.
 * **No "count only" mode.** `quiet[]=indirect` showed a count and nothing else. PHPUnit gives you
-  all the details or nothing at all.
-* **No groups.** Self, direct and indirect deprecations are all in one list, so you can't see at a
-  glance which ones broke the build. Even worse: that "(2 times)" above is my controller calling
-  `Request::get()` (direct) *and* the third-party bundle calling it (indirect). PHPUnit groups
-  deprecations by where they're triggered, so both land in one entry.
+  all the details or nothing at all - which is why I hide indirect deprecations completely.
 * **No thresholds.** The bridge let you allow *some* deprecations - like `max[indirect]=10`.
   PHPUnit's options are on or off. A baseline is the closest substitute.
 
 ### Your Config Deprecations Are "Indirect"
 
-This one surprised me. My demo app uses an XML service file and fluent config builders, both
-deprecated in Symfony 7.4. That's *my* fault - but since it's Symfony code that loads the config,
-PHPUnit files these as indirect (the bridge did much the same), so they never fail the build. With
-`quiet[]`, I'd never even seen them! So keep an eye on that indirect list: not everything in it is
-someone else's problem.
+This one surprised me. My demo app uses fluent config builders, which are deprecated in
+Symfony 7.4. That's *my* fault - but since it's Symfony code that loads the config,
+PHPUnit files these as indirect (the bridge did much the same), so `ignoreIndirectDeprecations`
+hides them. With `quiet[]`, I'd never even seen them! So every now and then, remove
+`ignoreIndirectDeprecations` and take a look: not everything in that list is someone else's problem.
 
 ***TIP
 Config deprecations are only triggered when the container is compiled. If your `var/cache/test` is
@@ -439,16 +480,15 @@ an empty cache anyway, but it's worth knowing when you run the tests locally.
 
 After years of putting it off, the upgrade turned out to be pretty painless. PHPUnit now does the
 deprecation *work* the bridge used to do, and the bridge sticks around to fill in the
-Symfony-specific gaps. The report is noisier, but it fails in all the right places - and that's what
-keeps an upgrade safe.
+Symfony-specific gaps. The report is a bit longer, but it fails in all the right places - and
+that's what keeps an upgrade safe.
 
 Here's the checklist:
 
-1. Require `phpunit/phpunit:^13.4` and `symfony/phpunit-bridge:^8.2`.
+1. Require `phpunit/phpunit:^13.5` and `symfony/phpunit-bridge:^8.2`.
 2. Update the `phpunit/phpunit` and `symfony/phpunit-bridge` Flex recipes, and check the diff
    (keep that `.gitignore`!).
-3. Want to see indirect deprecations? Remove `ignoreIndirectDeprecations` and swap
-   `failOnDeprecation` for `failOnSelfDeprecation` & `failOnDirectDeprecation`.
+3. Set `triggeringTestsLimit` for a shorter report.
 4. Translate `@group legacy`, `expectDeprecation()`, your ignore file and your baseline.
 5. Update any CI jobs that used `weak` or `disabled`.
 6. Clear your cache, run the tests and make sure they fail on the deprecations you expect - remember
