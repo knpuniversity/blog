@@ -44,7 +44,7 @@ called it. This config sets a rule for each one:
 * `max[self]=0`: **self** deprecations are triggered by my own code - like a method in `src/`
   that I've marked as deprecated. Allow zero of them: fail the build.
 * `max[direct]=0`: **direct** deprecations happen when my code calls something deprecated in a
-  vendor package. These are mine to fix, allow zero of them also.
+  vendor package. These are mine to fix: allow zero of them as well.
 * `quiet[]=indirect`: **indirect** deprecations happen when vendor code calls *other* vendor code
   that's deprecated. Not my problem (yet) - I just need to wait for that package to update. They
   don't fail the build, and `quiet` shrinks them down to a single count.
@@ -104,7 +104,7 @@ That's the bar. Let's see how PHPUnit 13 measures up.
 
 ## How PHPUnit Caught Up
 
-PHPUnit didn't close the gap in one big release - it's been chipping away at it for three years.
+PHPUnit didn't close the gap in one big release - it's been chipping away at it for over three years.
 The highlights:
 
 * **10.2**: `ignoreSuppressionOfDeprecations` - PHPUnit can finally *see* Symfony's deprecations.
@@ -119,7 +119,8 @@ The highlights:
 Interestingly, the 13.3 [pull request](https://github.com/sebastianbergmann/phpunit/pull/6827)
 calls out projects "that follow the workflow of Symfony's PHPUnit Bridge" as the motivation. And the
 13.5 [one](https://github.com/sebastianbergmann/phpunit/pull/7086) calls itself "the last piece that
-keeps some projects on PHPUnit 9". That's me! Thanks, Sebastian and Nicolas!
+keeps some projects on PHPUnit 9". That's me! Thanks, [Sebastian Bergmann](https://github.com/sebastianbergmann)
+and [Nicolas Grekas](https://github.com/nicolas-grekas)!
 
 ## Upgrading (and a Sneaky Trap)
 
@@ -186,7 +187,8 @@ OK, but there were issues!
 Tests: 14, Assertions: 22, Deprecations: 6.
 ```
 
-Now *that's* more like it! The build fails, and those six deprecations are the exact six the bridge
+Now *that's* more like it! The output still says "OK", but the exit code is now `1`: thanks to
+`failOnDeprecation`, the build fails. And those six deprecations are the exact six the bridge
 reported as self and direct. Out of the box, the recipe gives us `max[self]=0&max[direct]=0`.
 
 What's missing are the indirect deprecations: the bridge counted 11 indirect and 1 "other", and
@@ -416,7 +418,7 @@ them went:
   `expectUserDeprecationMessageMatches()` for a regex. Just like the bridge needed `@group legacy`
   here, you still need `#[IgnoreDeprecations]`: otherwise the expected deprecation is *also*
   reported.
-* **`generateBaseline`** → `vendor/bin/phpunit --generate-baseline phpunit-baseline.xml`, then
+* **`SYMFONY_DEPRECATIONS_HELPER=generateBaseline`** → `vendor/bin/phpunit --generate-baseline phpunit-baseline.xml`, then
   `<source baseline="phpunit-baseline.xml">`. Existing deprecations are ignored, and only *new* ones
   fail the build.
 * **`SYMFONY_DEPRECATIONS_HELPER=/regex/`** → `--stop-on-deprecation="RedirectController"`: stop at
