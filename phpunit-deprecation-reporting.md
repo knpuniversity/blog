@@ -1,5 +1,5 @@
 ---
-published: xxxx-xx-xx
+published: 2026-12-04
 category: tech
 preview: |-
   Stuck on PHPUnit 9.6 because of the Symfony PHPUnit Bridge's awesome deprecation report? PHPUnit 13.5
