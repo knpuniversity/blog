@@ -7,7 +7,7 @@ preview: |-
   report, and a clear signal when the current lock file has a security advisory.
 ---
 
-# My Ideal "Dependabot" for PHP Projects
+# Ideal "Dependabot" for PHP Projects
 
 Every few years, I give [Dependabot](https://github.com/dependabot) another shot.
 I set it up as advertised, hoping for easy dependency updates. Then the PRs
