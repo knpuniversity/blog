@@ -282,7 +282,7 @@ style is consistent.
 ## A Scheduled Composer Security Audit
 
 > [!TIP]
-> [Ideal "Dependabot" for PHP Projects](https://symfonycasts.com/blog/ideal-dependabot-php-projects)
+> [Ideal "Dependabot" for Symfony/PHP Projects](https://symfonycasts.com/blog/ideal-dependabot-php-projects)
 > builds on this audit: it opens one rolling Composer update PR and flags known
 > advisories.
 
