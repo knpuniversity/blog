@@ -281,6 +281,11 @@ style is consistent.
 
 ## A Scheduled Composer Security Audit
 
+> [!TIP]
+> My [ideal "Dependabot" workflow for PHP projects](https://symfonycasts.com/blog/ideal-dependabot-php-projects)
+> builds on this audit: it opens one rolling Composer update PR and flags known
+> advisories.
+
 Security advisories can appear long after a dependency was added, so running an audit only when code changes
 isn't enough. Instead, I like a small, separate workflow that runs once a week:
 
