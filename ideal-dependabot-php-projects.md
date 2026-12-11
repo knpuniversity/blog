@@ -27,8 +27,8 @@ another mountain of PRs. So I wrote my own GitHub Actions workflow.
 The goal is simple: **one rolling PR for Composer updates**. Every week, update the
 dependencies allowed by `composer.json`, show me what changed, and let my usual CI
 checks do their job. If the *current* `composer.lock` has a known vulnerability,
-put a `Security` label on the PR so it doesn't get lost in the shuffle and
-optionally ping us in Slack.
+put a `Security` label on any resulting PR so it doesn't get lost in the shuffle
+and optionally ping us in Slack.
 
 This builds on the [scheduled Composer security audit from my ideal GitHub Actions
 post](https://symfonycasts.com/blog/ideal-github-actions-symfony-apps#a-scheduled-composer-security-audit).
@@ -49,7 +49,10 @@ for this repository with **Contents: read and write** and **Pull requests: read 
 write**. Save it as a repository Actions secret named `GH_PERSONAL_ACCESS_TOKEN`.
 The token needs Contents access to push the update branch and Pull requests access
 to open or update the PR and add its label. Limit it to this repository, and give
-it an expiration you'll remember to renew.
+it an expiration you'll remember to renew. The PR will appear under the account
+that owns the token. If you'd rather use a bot account, you can [create a GitHub
+App installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/making-authenticated-api-requests-with-a-github-app-in-a-github-actions-workflow)
+with the same permissions and pass it to the PR step instead.
 
 > [!TIP]
 > Why not just use `GITHUB_TOKEN`? PRs it creates can trigger `pull_request`
@@ -231,6 +234,11 @@ archives and `--no-scripts` to skip project scripts. Composer plugins can still
 run and change files. Your normal CI checks should test the resulting PR, just
 like any other code change.
 
+Composer [blocks package versions with known advisories](https://getcomposer.org/doc/06-config.md#advisories)
+during an update by default. If no safe version fits your `composer.json`
+constraints, the update fails and no PR is created. That's intentional: the
+failed run tells me this needs a human, often to widen a version constraint.
+
 Next, [`composer-diff-action`](https://github.com/IonBazan/composer-diff-action)
 compares the original `composer.lock` at `HEAD` with the updated file and
 generates a readable package report with links. Its exit code `1` means the
@@ -243,9 +251,9 @@ runs it updates that same PR instead of filling your inbox with more of them.
 When there is no diff, it doesn't open a PR; `delete-branch: true` also lets a
 later run clean up an obsolete update branch. The PR body gets the dependency
 report, and `Security` is applied when the *pre-update* audit found an advisory.
-If the audit found an advisory but Composer couldn't produce an update PR, the
-last active step fails the run instead of quietly going green. That usually means
-the fix needs a change to `composer.json` or some investigation by a human.
+If the audit found an advisory and Composer updates successfully but no PR
+results, the unresolved advisory step fails the run instead of quietly going
+green.
 
 The commented Slack step is optional. If you want an extra nudge for advisories
 or failed runs, create `SLACK_TOKEN`, replace `<CHANNEL_ID>`, and uncomment it.
