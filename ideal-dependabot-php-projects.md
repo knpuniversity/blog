@@ -1,5 +1,5 @@
 ---
-published: xxxx-xx-xx
+published: 2026-12-11
 category: tech
 preview: |-
   Dependabot kept leaving me with too many PRs, or no useful PRs at all. Here's the
