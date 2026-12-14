@@ -199,6 +199,12 @@ forever.
 > Weekly is my pick, but nightly works too. The workflow updates the same branch
 > and PR each time, so a nightly run still leaves you with one rolling PR.
 
+> [!WARNING]
+> In public repositories, [GitHub disables scheduled workflows after 60 days
+> without repository activity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
+> If your project is quiet, check that this workflow is still enabled in the
+> *Actions* tab. You can re-enable it there if GitHub has stopped the schedule.
+
 `permissions: contents: read` applies to the built-in `GITHUB_TOKEN`, which
 checks out the code. The separate secret token does the writing at the end. The
 checkout explicitly selects the default branch, so the manual run starts with
